@@ -143,6 +143,12 @@ jobs:
         shell: pwsh
         run: npm install --prefix .ci-tools/typescript --no-audit --no-fund typescript@5.9.3
 
+      - name: Install Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 4.0.10
+          actions-cache-folder: emsdk-cache
+
       - name: Build Android test APK
         shell: pwsh
         run: python tools/build_scripts/build_flutter_android.py --debug-test --enforce-lockfile
