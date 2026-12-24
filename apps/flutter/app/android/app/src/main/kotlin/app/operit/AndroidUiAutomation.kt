@@ -323,6 +323,11 @@ internal class AndroidUiAutomation(
             } finally { bitmap.recycle() }
         }
         val virtual = hosted.values.singleOrNull { it.getString("windowId") == targetId }
+        if (operation == "swipe" && parameters.has("points")) {
+            check(virtual != null && virtual.getInt("displayId") != Display.DEFAULT_DISPLAY) {
+                "Continuous strokes require a live hosted virtual display"
+            }
+        }
         if (virtual != null) {
             val displayId = virtual.getInt("displayId")
             parameters.remove("window_id")

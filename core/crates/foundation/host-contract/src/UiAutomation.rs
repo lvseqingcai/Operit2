@@ -115,6 +115,10 @@ pub enum UiAction {
         end_x: f64,
         end_y: f64,
         duration: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        points: Option<Vec<[f64; 2]>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window_id: Option<String>,
     },
     SetInputText {
         text: String,

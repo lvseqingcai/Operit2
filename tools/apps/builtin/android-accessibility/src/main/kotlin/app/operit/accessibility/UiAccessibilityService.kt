@@ -158,7 +158,27 @@ class UiAccessibilityService : AccessibilityService() {
                 }
                 val path = Path()
                 val duration: Long
-                if (operation == "swipe") {
+                if (operation == "swipe" && params.has("points")) {
+                    check(Build.VERSION.SDK_INT >= 30 && displayId != Display.DEFAULT_DISPLAY) {
+                        "Continuous strokes require Android 11+ and a virtual display"
+                    }
+                    val frame = withWindow(windowId, displayId) { window ->
+                        Rect().also { window.getBoundsInScreen(it) }
+                    }
+                    val points = params.getJSONArray("points")
+                    require(points.length() in 2..512)
+                    for (i in 0 until points.length()) {
+                        val point = points.getJSONArray(i)
+                        require(point.length() == 2)
+                        val x = point.getDouble(0)
+                        val y = point.getDouble(1)
+                        require(x >= frame.left && x < frame.right && y >= frame.top && y < frame.bottom) {
+                            "Stroke point is outside the target window"
+                        }
+                        if (i == 0) path.moveTo(x.toFloat(), y.toFloat()) else path.lineTo(x.toFloat(), y.toFloat())
+                    }
+                    duration = params.getLong("duration")
+                } else if (operation == "swipe") {
                     path.moveTo(params.getDouble("start_x").toFloat() + origin.left, params.getDouble("start_y").toFloat() + origin.top)
                     path.lineTo(params.getDouble("end_x").toFloat() + origin.left, params.getDouble("end_y").toFloat() + origin.top)
                     duration = params.getLong("duration")

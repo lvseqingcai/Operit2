@@ -761,7 +761,12 @@ fn validate_inputs(inputs: &[UiSurfaceInput]) -> Result<(), String> {
                         end_x,
                         end_y,
                         duration,
+                        points,
+                        window_id,
                     } => {
+                        if points.is_some() || window_id.is_some() {
+                            return Err("Device surface swipes cannot override the target or path".into());
+                        }
                         if !(1..=60000).contains(duration)
                             || [start_x, start_y, end_x, end_y]
                                 .iter()

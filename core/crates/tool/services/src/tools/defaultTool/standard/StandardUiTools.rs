@@ -88,7 +88,7 @@ impl UiToolExecutor {
             "focus_window" => &["window_id", "close_windows"][..],
             "tap" | "long_press" => &["x", "y"][..],
             "scroll" => &["direction", "x", "y"][..],
-            "swipe" => &["start_x", "start_y", "end_x", "end_y", "duration"][..],
+            "swipe" => &["start_x", "start_y", "end_x", "end_y", "duration", "points", "window_id"][..],
             "set_input_text" => &["text", "resource_id"][..],
             "press_key" => &["key_code"][..],
             "click_element" => &[],
@@ -144,6 +144,19 @@ impl UiToolExecutor {
             parameters.insert((*key).into(), Value::from(number));
         }
         if operation == "swipe" {
+            if let Some(raw) = parameters.get("points") {
+                let points: Vec<[f64; 2]> = serde_json::from_str(&text(raw))
+                    .map_err(|_| "points must be a JSON array of [x,y] pairs")?;
+                if !(2..=512).contains(&points.len()) || points.iter().flatten().any(|v| !(0.0..=32768.0).contains(v)) {
+                    return Err("Invalid stroke points".into());
+                }
+                if !parameters.get("window_id").is_some_and(|v| !text(v).trim().is_empty()) {
+                    return Err("A continuous stroke requires an explicit virtual window".into());
+                }
+                parameters.insert("points".into(), serde_json::json!(points));
+            } else if parameters.contains_key("window_id") {
+                return Err("window_id requires stroke points".into());
+            }
             let duration = parameters
                 .get("duration")
                 .map(|v| text(v).parse::<u64>())
@@ -566,6 +579,22 @@ mod tests {
         assert_eq!(page.ui_elements.children[0].text.as_deref(), Some("Save"));
         assert_eq!(page.ui_elements.children[0].properties["role"], "button");
         assert_eq!(page.window_id, "editor:1");
+    }
+
+    #[tokio::test]
+    async fn stroke_forwards_one_path_and_requires_explicit_window() {
+        let host = Arc::new(FakeHost { actions: Mutex::new(vec![]) });
+        let executor = UiToolExecutor { host: Some(host.clone()) };
+        let mut args = vec![("start_x", "1"), ("start_y", "2"), ("end_x", "8"), ("end_y", "2"),
+            ("points", "[[1,2],[4,6],[8,2]]")];
+        assert!(executor.execute(&call("swipe", &args)).await.is_err());
+        assert!(host.actions.lock().unwrap().is_empty());
+        args.push(("window_id", "virtual:1"));
+        executor.execute(&call("swipe", &args)).await.unwrap();
+        let actions = host.actions.lock().unwrap();
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].1["window_id"], "virtual:1");
+        assert_eq!(actions[0].1["points"], serde_json::json!([[1.0, 2.0], [4.0, 6.0], [8.0, 2.0]]));
     }
 
     /// Keeps discovery read-only, forwards focus and rejects stale explicit targets.

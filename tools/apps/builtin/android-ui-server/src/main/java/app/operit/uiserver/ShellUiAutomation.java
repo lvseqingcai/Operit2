@@ -505,6 +505,10 @@ final class ShellUiAutomation implements AutoCloseable {
     /** Injects continuous touchscreen strokes at display cadence and always returns the finger. */
     private void gesture(Target target, String operation, JSONObject parameters) throws Exception {
         boolean swipe = operation.equals("swipe");
+        if (swipe && parameters.has("points")) {
+            stroke(target, parameters.getJSONArray("points"), parameters.getLong("duration"));
+            return;
+        }
         float[] start = point(target, parameters.getDouble(swipe ? "start_x" : "x"), parameters.getDouble(swipe ? "start_y" : "y"));
         float[] end = swipe ? point(target, parameters.getDouble("end_x"), parameters.getDouble("end_y")) : start;
         // A tap is a pair of ordered events. Only a swipe or long press needs a held interval.
@@ -530,6 +534,35 @@ final class ShellUiAutomation implements AutoCloseable {
             }
             x = end[0]; y = end[1]; completed = true;
         } finally { touch(target.display, completed ? MotionEvent.ACTION_UP : MotionEvent.ACTION_CANCEL, down, x, y); }
+    }
+
+    private void stroke(Target target, JSONArray points, long duration) throws Exception {
+        int n = points.length();
+        if (target.display == Display.DEFAULT_DISPLAY || n < 2 || n > 512 || duration < 1 || duration > 60000)
+            throw new IllegalArgumentException("Invalid virtual display stroke");
+        float[][] path = new float[n][];
+        for (int i = 0; i < n; i++) {
+            JSONArray pair = points.getJSONArray(i);
+            if (pair.length() != 2) throw new IllegalArgumentException("Invalid stroke point");
+            path[i] = point(target, pair.getDouble(0), pair.getDouble(1));
+        }
+        long down = SystemClock.uptimeMillis();
+        float[] current = path[0];
+        touch(target.display, MotionEvent.ACTION_DOWN, down, current[0], current[1]);
+        boolean completed = false;
+        try {
+            for (int i = 1; i < n; i++) {
+                long delay = down + duration * i / (n - 1) - SystemClock.uptimeMillis();
+                if (delay > 0) Thread.sleep(delay);
+                if (stopping) throw new InterruptedException("Android UI server is stopping");
+                float[] next = path[i];
+                touch(target.display, MotionEvent.ACTION_MOVE, down, next[0], next[1]);
+                current = next;
+            }
+            completed = true;
+        } finally {
+            touch(target.display, completed ? MotionEvent.ACTION_UP : MotionEvent.ACTION_CANCEL, down, current[0], current[1]);
+        }
     }
 
     /** Uses genuine touchscreen events rather than AccessibilityService gesture dispatch. */
