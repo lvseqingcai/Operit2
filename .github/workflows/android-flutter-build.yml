@@ -149,6 +149,25 @@ jobs:
           version: 4.0.10
           actions-cache-folder: emsdk-cache
 
+      - name: Install Android SDK CMake and Ninja
+        shell: pwsh
+        run: |
+          $sdk = $env:ANDROID_HOME
+          if (-not $sdk) { $sdk = $env:ANDROID_SDK_ROOT }
+          if (-not $sdk) { throw "Android SDK directory is not configured" }
+          $manager = Join-Path $sdk 'cmdline-tools/latest/bin/sdkmanager.bat'
+          if (-not (Test-Path $manager)) {
+            $manager = (Get-Command sdkmanager.bat -ErrorAction Stop).Source
+          }
+          & $manager "--sdk_root=$sdk" 'cmake;3.22.1'
+          if ($LASTEXITCODE -ne 0) { throw "Android SDK CMake installation failed" }
+          foreach ($tool in @('cmake.exe','ninja.exe')) {
+            $path = Join-Path $sdk "cmake/3.22.1/bin/$tool"
+            if (-not (Test-Path $path)) { throw "Missing $path" }
+            & $path --version
+            if ($LASTEXITCODE -ne 0) { throw "Cannot run $path" }
+          }
+
       - name: Build Android test APK
         shell: pwsh
         run: python tools/build_scripts/build_flutter_android.py --debug-test --enforce-lockfile
