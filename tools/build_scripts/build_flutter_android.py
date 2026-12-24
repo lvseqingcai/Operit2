@@ -89,6 +89,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--enforce-lockfile", action="store_true")
     parser.add_argument("--skip-proxy-generation", action="store_true")
     parser.add_argument("--skip-signing", action="store_true")
+    parser.add_argument("--debug-test", action="store_true")
     parser.add_argument(
         "--impeller-backend",
         choices=["vulkan", "opengles"],
@@ -170,7 +171,7 @@ def main() -> int:
     args = parse_args()
     apply_app_build_options(args)
     prepare_plugin_assets(flutter_assets=True)
-    expected_signer = None if args.skip_signing else ensure_android_signing()
+    expected_signer = None if args.skip_signing or args.debug_test else ensure_android_signing()
     flutter = flutter_command()
     configure_android_flutter_sdk(flutter)
     require_command("cargo")
@@ -185,7 +186,7 @@ def main() -> int:
         flutter,
         "build",
         "apk",
-        "--release",
+        "--debug" if args.debug_test else "--release",
         "--split-per-abi",
         "--target-platform",
         "android-arm64",
@@ -204,6 +205,10 @@ def main() -> int:
     run(command, cwd=FLUTTER_APP_DIR, env=build_env)
 
     apk_dir = FLUTTER_APP_DIR / "build" / "app" / "outputs" / "flutter-apk"
+    if args.debug_test:
+        apk_path = apk_dir / "app-arm64-v8a-debug.apk"
+        verify_android_runtime_assets(apk_path, "arm64-v8a")
+        return 0
     apk_path = apk_dir / "app-arm64-v8a-release.apk"
     verify_android_runtime_assets(apk_path, "arm64-v8a")
     verify_apk(apk_path)
